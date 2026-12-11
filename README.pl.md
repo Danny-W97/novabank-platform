@@ -1,231 +1,225 @@
 # NovaBank i NovaTech Shop
 
-[English version](README.md)
+[![Java 25](https://img.shields.io/badge/Java-25-ED8B00?logo=openjdk&logoColor=white)](pom.xml)
+[![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1.0-6DB33F?logo=springboot&logoColor=white)](pom.xml)
+[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](docker-compose.demo.yaml)
+[![Redis 7.4](https://img.shields.io/badge/Redis-7.4-DC382D?logo=redis&logoColor=white)](docker-compose.demo.yaml)
+[![Docker Compose](https://img.shields.io/badge/Docker-Demo%201%20komend%C4%85-2496ED?logo=docker&logoColor=white)](docker-compose.demo.yaml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Edukacyjny projekt demonstracyjny składający się z dwóch aplikacji Spring Boot:
+[English](README.md) | [Polski](README.pl.md)
 
-- **NovaBank** — aplikacja bankowa z kontami, przelewami, kartami, walutami, historią operacji, 2FA i panelem administracyjnym;
-- **NovaTech Shop** — aplikacja sklepowa z katalogiem produktów, kontem klienta, koszykiem, zamówieniami, płatnościami i refundacjami.
+Edukacyjny projekt demonstracyjny składający się z dwóch zintegrowanych aplikacji Spring Boot 4 oraz lokalnego panelu operatorskiego DevOps:
 
-Projekt pokazuje integrację dwóch usług, bezpieczne zarządzanie sesjami i sekretami, migracje bazy danych, testy automatyczne oraz podstawowy monitoring. Nie jest prawdziwym bankiem, operatorem płatności ani gotowym systemem produkcyjnym. Płatności są symulowane przez `bank-demo` albo wykonywane w trybie testowym Stripe.
+- **NovaBank** (`:8080`) — aplikacja bankowa z kontami, przelewami zwykłymi i zaplanowanymi, kartami demo, kantorem wielowalutowym, historią operacji, 2FA/TOTP, eksportem PDF oraz panelem audytowym administratora;
+- **NovaTech Shop** (`:8081`) — sklep internetowy z katalogiem produktów, niezależnym kontem klienta, koszykiem, zamówieniami, idempotentną autoryzacją płatności przez NovaBank (lub Stripe Sandbox) oraz refundacjami;
+- **NovaBank Control Center** (`:18110`, opcjonalny panel lokalny) — konsola operatorska do pracy DEV/TEST/PROD-like (zarządzanie sekretami, Vault AppRole/rotacja Secret ID, backupy/DR, weryfikacja odtwarzania TOTP, audyty bezpieczeństwa/obciążenia i uzgadnianie płatności).
 
-## Najważniejsze elementy
+> **Zakres projektu:** Projekt demonstruje integrację usług, idempotentność płatności, sesje rozproszone, migracje baz danych, testy automatyczne i monitoring. Nie jest prawdziwym bankiem, operatorem płatności ani gotowym systemem produkcyjnym.
 
-NovaBank obsługuje między innymi:
-
-- rejestrację, logowanie, zmianę hasła i historię logowań;
-- konta bankowe, salda, przelewy zwykłe i zaplanowane oraz zapisanych odbiorców;
-- karty demonstracyjne, płatności, refundacje i autoryzację płatności sklepu;
-- wymianę walut, limity użytkownika, rate limiting oraz uwierzytelnianie 2FA/TOTP;
-- audyt administracyjny, retencję danych technicznych i eksport potwierdzeń do PDF.
-
-NovaTech Shop obsługuje między innymi:
-
-- katalog produktów, konta klientów, adresy dostawy i koszyk;
-- zamówienia, płatności przez NovaBank lub Stripe sandbox oraz refundacje;
-- uzgadnianie statusu płatności z bankiem i webhooki operatora płatności;
-- niezależne uwierzytelnianie klientów sklepu.
-
-## Architektura
-
-```text
-                 +----------------------+
-                 |      NovaBank        |
-                 |      :8080           |
-                 +----------+-----------+
-                            |
-                    API autoryzacji płatności
-                            |
-                 +----------v-----------+
-                 |    NovaTech Shop     |
-                 |      :8081           |
-                 +----------------------+
-
-  PostgreSQL bank :5300       PostgreSQL shop :5400       Redis :6379
-  Mailpit SMTP    :11026      Mailpit WWW     :18026
-  Actuator bank   :8082       Actuator shop   :8083
-```
-
-Bank korzysta z PostgreSQL, JPA, Flyway, Spring Security i sesji przechowywanych w Redisie. Sklep korzysta z PostgreSQL/JDBC, Flyway, Spring Security oraz sesji JDBC; Redis wspiera między innymi dane pomocnicze i ograniczanie liczby żądań. Profil produkcyjny pobiera sekrety z HashiCorp Vault.
-
-## Technologie
-
-- Java 25;
-- Spring Boot 4.1.0;
-- Maven Wrapper;
-- PostgreSQL 18;
-- Redis 7.4-alpine;
-- Spring Security, Thymeleaf, JPA/JDBC i Spring Session;
-- Flyway, Actuator, Micrometer/Prometheus i Springdoc OpenAPI;
-- Testcontainers dla testów integracyjnych;
-- Docker Compose dla lokalnej infrastruktury.
-
-## Wymagania
-
-Do pracy lokalnej potrzebne są:
-
-- JDK 25;
-- Docker Engine z Docker Compose;
-- Git;
-- Bash, `curl` i `jq` do przewodnika oraz testów E2E;
-- na Windowsie zalecane są WSL 2 i PowerShell.
-
-HashiCorp Vault, Stripe CLI, IntelliJ IDEA, OpenSSL i GPG są potrzebne tylko do wybranych scenariuszy: profilu PROD, TLS, Stripe sandbox, monitoringu lub kopii zapasowych.
+---
 
 ## Szybki start
 
-Najprostsza ścieżka korzysta z NovaBank Control Center. Uruchom ją z katalogu projektu.
+Wybierz jeden z dwóch niezależnych trybów uruchomienia (zatrzymaj jeden przed uruchomieniem drugiego, aby uniknąć konfliktu portów `8080`, `8081`, `5300`, `5400`, `6379`).
 
-### Linux, WSL lub macOS
+### Opcja 1 (zalecana do szybkiego przeglądu): Demo w Dockerze (1 komenda)
+
+Uruchamia **obie aplikacje Spring Boot + 2× PostgreSQL 18 + Redis 7.4 + Mailpit** w izolowanych kontenerach — **bez instalowania JDK 25, Mavena, Pythona ani WSL**, wystarczy Docker Engine + Docker Compose:
+
+```bash
+docker compose -f docker-compose.demo.yaml up --build
+```
+
+- Korzysta z osobnych wolumenów demo (`novabank_demo_*`) i syntetycznej konfiguracji lokalnej, więc nigdy nie narusza danych DEV.
+- Automatycznie wykonuje wszystkie migracje Flyway (31 bank + 17 sklep) oraz zakłada konto rozliczeniowe sklepu (`10000000000000000000000001`), dzięki czemu cały proces zakupu i płatności działa od razu po starcie.
+- Pierwsze budowanie pobiera zależności Maven wewnątrz kontenera budującego (~2–3 min); kolejne uruchomienia trwają ok. 30–40 sekund.
+- Jeśli któryś z domyślnych portów jest zajęty na hoście, można go nadpisać zmienną (np. `DEMO_SHOP_PORT=18081 docker compose -f docker-compose.demo.yaml up --build`).
+- Zatrzymanie i usunięcie kontenerów oraz wolumenów demo:
+
+```bash
+docker compose -f docker-compose.demo.yaml down -v
+```
+
+**Domyślne adresy demo:**
+
+| Usługa | Adres |
+|---|---|
+| NovaBank (logowanie i panel klienta) | <http://localhost:8080/login> |
+| Panel administratora NovaBank | <http://localhost:8080/admin> (wymaga roli `ADMIN`) |
+| NovaTech Shop | <http://localhost:8081/novatech_shop.html> |
+| Mailpit (lokalna skrzynka / linki aktywacyjne) | <http://localhost:18026> |
+| Actuator NovaBank | <http://localhost:8082/actuator/health> |
+| Actuator NovaTech Shop | <http://localhost:8083/actuator/health> |
+
+> **Przetestuj pełną płatność w 2 minuty:** zarejestruj konto w NovaBank (`/register`, saldo startowe `10 000 zł`), aktywuj je linkiem z Mailpit (`:18026`), a następnie zarejestruj się w NovaTech Shop (`:8081`), dodaj produkt do koszyka i opłać zamówienie przez NovaBank.
+
+### Opcja 2 (opcjonalna — pełny tryb DEV / operatorski): Lokalne Control Center
+
+Aby przetestować pełny panel operatorski (konfigurację sekretów DEV, integrację z HashiCorp Vault, backupy/DR, rotację kluczy TOTP, uzgadnianie płatności oraz testy obciążeniowe i bezpieczeństwa), uruchom Control Center lokalnie na hoście (wymaga WSL 2/Linux/macOS, Python 3.10+, JDK 25 i Dockera):
 
 ```bash
 bash ./scripts/start.sh
 ```
 
-Panel otwiera się pod `http://127.0.0.1:18110`. Zalecany sposób pracy to WSL/Bash; skrypty Windows pozostają tylko dla zgodności. Stare menu terminalowe: `bash ./scripts/start.sh --cli`.
+Panel otwiera się pod `http://127.0.0.1:18110` (menu CLI: `bash ./scripts/start.sh --cli`). W WSL używaj skryptów `.sh`, nie `.ps1`.
 
-W **Operacje → Salda DEV** można dodać lub odjąć testowe środki na aktywnych kontach PLN. Każda korekta wymaga wyboru konta, kwoty i potwierdzenia, jest audytowana i chroniona przed powtórzeniem tym samym UUID. TEST/PROD nie udostępniają korekt.
+- **Konfiguracja DEV i sekrety:** zarządza plikami `.novabank/env/project.env` oraz `.novabank/env/dev.env` poza Git (katalog `.novabank/` jest ignorowany).
+- **Salda DEV i uzgadnianie płatności:** audytowane, idempotentne korekty sald PLN oraz obsługa spraw płatności historycznych.
+- **Vault i procedury PROD-like:** status, AppRole/rotacja Secret ID, lokalne keystore TLS oraz buildy PROD wymagające wpisania słowa `PROD` (wyłącznie lokalny HTTPS Vault; sekrety nigdy nie trafiają do historii zadań).
+- **Powiadomienia i diagnostyka:** zbiera logi WARN/ERROR aplikacji i zadań panelu, wspiera przełącznik PL/EN. Szczegóły: [Control Center w instrukcji głównej](docs/General_Instruction.pl.md#control-center).
 
-**Powiadomienia** zbiera ostrzeżenia/błędy banku, sklepu i zadań panelu, z licznikiem oraz przewijaną historią. Scheduler sprawdzania płatności w sklepie zawiesza dalsze odpytywanie po trzech kolejnych błędach, bez oznaczania nierozstrzygniętej płatności jako odrzuconej. Po aktualizacji kodu uruchom ponownie panel i obie aplikacje DEV oraz sprawdź historię migracji Flyway. Szczegóły: [Control Center w instrukcji głównej](docs/General_Instruction.pl.md#control-center).
+---
 
-Pierwszy start wykonasz z **Konfiguracja DEV**; zaawansowane ustawienia edytujesz w **Pliki i sekrety**. Panel uruchamia lokalne bazy/Redis, buildy i aplikacje DEV bez zatrzymywania IDE. **Operacje → Vault** obejmuje status, pojedynczy udział Shamir, AppRole oraz rotację/finalizację Secret ID. Dodano bootstrap, buildy PROD i lokalne keystore TLS. Każde zadanie PROD wymaga ostrzeżenia i wpisania PROD; tylko lokalny HTTPS Vault z CA projektu i token operatora, nie root. Panel nie inicjalizuje Vault, nie edytuje biznesowych KV i nie wdraża aplikacji PROD. Jest też przewodnik, raport IntelliJ, ograniczone porządkowanie artefaktów i PL/EN dla nawigacji/nazw operacji. Pełne wymagania: [instrukcja główna](docs/General_Instruction.pl.md#control-center).
+## Architektura
 
-Nie dodawaj katalogu `.novabank` do repozytorium. Może zawierać lokalne hasła, klucze, certyfikaty, tokeny i logi.
+```mermaid
+flowchart TB
+    User["Przeglądarka / Klient"]
+    Bank["NovaBank :8080\nSpring Boot 4.1 · JPA · Flyway · Spring Security"]
+    Shop["NovaTech Shop :8081\nSpring Boot 4.1 · JDBC · Flyway · Spring Security"]
+    BankDB[("PostgreSQL 18\nbankdb :5300")]
+    ShopDB[("PostgreSQL 18\nshopdb :5400")]
+    Redis[("Redis 7.4\nSesje i Rate Limiting :6379")]
+    Mailpit["Mailpit\nSMTP :11026 · WWW :18026"]
+    Obs["Actuator :8082 / :8083\nPrometheus · Grafana · Alertmanager"]
 
-## Uruchomienie ręczne
+    User -->|Panel bankowy i autoryzacja płatności| Bank
+    User -->|Sklep i koszyk| Shop
+    Shop -->|API autoryzacji, statusu i refundacji| Bank
+    Bank --> BankDB
+    Bank --> Redis
+    Bank --> Mailpit
+    Shop --> ShopDB
+    Shop --> Redis
+    Bank -.->|Metryki| Obs
+    Shop -.->|Metryki| Obs
+```
 
-1. Użyj `bash ./scripts/start.sh` → **Konfiguracja DEV**. Nie kopiuj mieszanego, historycznego `.env.example` w całości do `project.env`.
-2. `project.env` przechowuje niewrażliwe ustawienia infrastruktury, a `dev.env` — hasła, klucze i ustawienia DEV. Alternatywny generator WSL:
+Bank korzysta z PostgreSQL, JPA, Flyway, Spring Security i sesji przechowywanych w Redisie. Sklep korzysta z PostgreSQL/JDBC, Flyway, Spring Security oraz sesji JDBC, a Redis wspiera ograniczanie liczby żądań i dane pomocnicze. Profil produkcyjny pobiera sekrety z HashiCorp Vault.
 
+---
+
+## Podgląd aplikacji
+
+### NovaBank — Dashboard i logowanie
+
+![Dashboard klienta NovaBank](scripts/control-center/guide/guide-assets/bank-dashboard.png)
+
+![Ekran logowania NovaBank](scripts/control-center/guide/guide-assets/bank-login.png)
+
+### NovaTech Shop — Sklep internetowy
+
+![Strona główna NovaTech Shop](scripts/control-center/guide/guide-assets/shop-home.png)
+
+### Administracja, Control Center i monitoring
+
+![Panel administratora NovaBank](scripts/control-center/guide/guide-assets/admin-overview.png)
+
+![NovaBank Control Center](scripts/control-center/guide/guide-assets/control-center.png)
+
+![Dashboard Grafana](scripts/control-center/guide/guide-assets/grafana.png)
+
+---
+
+## Najważniejsze funkcje
+
+**NovaBank:**
+- rejestracja z weryfikacją e-mail, logowanie, zmiana hasła i historia logowań;
+- konta bankowe, salda, przelewy zwykłe i zaplanowane oraz zapisani odbiorcy;
+- karty demonstracyjne, płatności online, refundacje i idempotentna autoryzacja płatności sklepu;
+- wymiana walut, limity użytkownika, rozproszony rate limiting oraz 2FA/TOTP (szyfrowanie AES-GCM z keyringiem i rotacją kluczy);
+- audyt administracyjny, retencja danych technicznych i eksport potwierdzeń do PDF.
+
+**NovaTech Shop:**
+- katalog produktów (30+ pozycji), konta klientów, adresy dostawy i koszyk;
+- zamówienia, płatności przez NovaBank lub Stripe Sandbox oraz refundacje;
+- trwałe próby płatności, automatyczne uzgadnianie statusu z bankiem i podpisane webhooki operatora płatności;
+- niezależne uwierzytelnianie klientów i ochrona CSRF.
+
+---
+
+## Technologie
+
+- **Backend:** Java 25, Spring Boot 4.1.0, Spring Security, Spring Data JPA / JDBC, Spring Session, Thymeleaf, Maven Wrapper;
+- **Dane i komunikacja:** PostgreSQL 18 (osobna baza na usługę), Flyway (31 migracji banku + 17 sklepu), Redis 7.4, Mailpit;
+- **Monitoring i dokumentacja API:** Spring Boot Actuator, Micrometer, Prometheus, Grafana, Alertmanager, Springdoc OpenAPI;
+- **Bezpieczeństwo i testy:** JUnit 5, Testcontainers, testy HTTP E2E, skany Gitleaks i OSV w GitHub Actions, HashiCorp Vault (`prod`), wieloetapowe obrazy Docker uruchamiane jako non-root (`USER 10001`).
+
+---
+
+## Ręczne uruchomienie DEV (bez Docker Demo)
+
+Praca lokalna na hoście wymaga JDK 25, Docker Engine z Docker Compose, Git, Bash/`curl`/`jq`, a na Windowsie WSL 2 z Pythonem 3.10+ i JDK 25.
+
+1. Wygeneruj dwa pliki DEV przez `bash ./scripts/start.sh` (**Konfiguracja DEV**) albo w WSL:
    ```bash
    python3 -B scripts/control-center/web/dev_env_layout.py prepare
    ```
-
-3. Uruchom infrastrukturę (PostgreSQL, Redis oraz lokalną skrzynkę Mailpit `bank-mailpit`):
-
+   `project.env` przechowuje niewrażliwe ustawienia infrastruktury, a `dev.env` — lokalne hasła i klucze DEV (nie kopiuj historycznego `.env.example` w całości do `project.env`).
+2. Uruchom kontenery infrastruktury:
    ```bash
-    docker compose --env-file .novabank/env/project.env --env-file .novabank/env/dev.env up -d postgres shop-postgres redis mailpit
-    docker compose --env-file .novabank/env/project.env --env-file .novabank/env/dev.env ps
+   docker compose --env-file .novabank/env/project.env --env-file .novabank/env/dev.env up -d postgres shop-postgres redis mailpit
+   docker compose --env-file .novabank/env/project.env --env-file .novabank/env/dev.env ps
    ```
-
-4. Uruchom obie aplikacje w profilu `dev`, najlepiej przez IntelliJ IDEA albo gotowy skrypt:
-
-   ```powershell
-   .\scripts\start-dev.ps1
-   ```
-
-   Skrypt zatrzymuje procesy developerskie i uruchamia bank oraz sklep z lokalnym plikiem środowiskowym. Do zatrzymania aplikacji użyj:
-
-   ```powershell
-   .\scripts\stop-dev.ps1
-   ```
-
-Domyślne adresy:
-
-- bank: <http://localhost:8080/login>;
-- panel administratora banku: <http://localhost:8080/admin> (wymaga roli `ADMIN`);
-- sklep: <http://localhost:8081/novatech_shop.html>;
-- skrzynka pocztowa DEV (Mailpit): <http://localhost:18026>;
-- Actuator banku: <http://localhost:8082/actuator/health>;
-- Actuator sklepu: <http://localhost:8083/actuator/health>.
-
-Lokalne porty infrastruktury są dostępne tylko na `127.0.0.1`:
-
-- bank PostgreSQL: `5300`;
-- shop PostgreSQL: `5400`;
-- Redis: `6379`;
-- Mailpit SMTP (`bank-mailpit`): `11026`;
-- Mailpit WWW (`bank-mailpit`): `18026`.
+3. Zbuduj i uruchom aplikacje w profilu `dev` z poziomu Control Center, IntelliJ IDEA albo skryptu `.\scripts\start-dev.ps1` (zatrzymanie: `.\scripts\stop-dev.ps1`). Porty infrastruktury są wystawione wyłącznie na `127.0.0.1` (`5300`, `5400`, `6379`, `11026`, `18026`).
 
 ### Odblokowanie uprawnień administratora
 
-Rejestracja przez formularze www tworzy standardowe konta z rolą `USER`. Aby odblokować panel administratora banku (`/admin`):
+Rejestracja przez formularz tworzy konto z rolą `USER`. Aby odblokować `/admin`:
+
 1. Zarejestruj konto na `/register` i aktywuj je linkiem ze skrzynki Mailpit (<http://localhost:18026>).
-2. Nadaj rolę administratora:
-   * **Przez konfigurację**: ustaw `ADMIN_EMAIL=twoj_email@example.test` w `.novabank/env/dev.env` i zrestartuj aplikację banku, **lub**
-   * **Bez restartu (SQL w Dockerze)**:
+2. Nadaj rolę `ADMIN`:
+   - **W trybie Docker Demo:**
      ```bash
-     docker exec -it bank-postgres psql -U bankuser -d bankdb -c "UPDATE users SET role = 'ADMIN' WHERE email = 'twoj_email@example.test';"
+     docker exec -it novabank-demo-postgres psql -U bankuser -d bankdb -c "UPDATE users SET role = 'ADMIN' WHERE email = 'twoj_email@example.test';"
      ```
-3. Wyloguj się i zaloguj ponownie, po czym otwórz <http://localhost:8080/admin>. Szczegóły: [docs/General_Instruction.pl.md](docs/General_Instruction.pl.md#42-administrator-banku).
+     (Albo podaj `DEMO_ADMIN_EMAIL=twoj_email@example.test` przy uruchamianiu `docker-compose.demo.yaml`.)
+   - **W trybie DEV:** ustaw `ADMIN_EMAIL=twoj_email@example.test` w `.novabank/env/dev.env` i zrestartuj bank, lub wykonaj ten sam SQL na kontenerze `bank-postgres`.
+3. Wyloguj się, zaloguj ponownie i otwórz <http://localhost:8080/admin>. Szczegóły: [docs/General_Instruction.pl.md](docs/General_Instruction.pl.md#42-administrator-banku).
+
+---
 
 ## Profile Spring
 
-### `dev`
+- **`dev`** — codzienna praca lokalna z `.novabank/env/*.env`, lokalnymi bazami, Redisem i HTTP (bez Vault i Stripe).
+- **`test`** — testy automatyczne z izolowanymi kontenerami Testcontainers (PostgreSQL i Redis).
+- **`prod`** — wymaga zewnętrznego menedżera sekretów (HashiCorp Vault + AppRole), TLS i bezpiecznych cookies.
 
-Profil do codziennej pracy lokalnej. Korzysta z lokalnych baz, Redis, HTTP oraz plików `.novabank/env/*.env`. Nie wymaga Vault ani Stripe.
+---
 
-### `test`
+## Testy i CI/CD
 
-Profil do automatyzacji. Testy integracyjne uruchamiają izolowane PostgreSQL i Redis przez Testcontainers. Nie kieruj testów na bazy używane przez `dev`.
-
-### `prod`
-
-Profil wymagający zewnętrznego zarządzania sekretami, Vault, AppRole, TLS i bezpiecznych cookies. Nie używaj lokalnych sekretów developerskich w środowisku produkcyjnym.
-
-## Testy i budowanie
-
-Testy są podzielone według konwencji Maven:
-
-- `Unit-test` — klasy zakończone `*Test.java`. Są szybkie, korzystają z mocków lub testów warstwy MVC i nie wymagają uruchomionego Dockera.
-- `Integration-test` — klasy zakończone `*IT.java`. Uruchamiają pełniejszy kontekst aplikacji, Testcontainers albo przepływ HTTP i są wykonywane przez Failsafe.
-
-Testy jednostkowe banku:
-
-```powershell
-.\mvnw.cmd -Punit-tests test
-```
-
-Testy jednostkowe sklepu:
-
-```powershell
-.\mvnw.cmd -f shop-app\pom.xml -Punit-tests test
-```
-
-Testy integracyjne wymagają działającego Docker Engine:
-
-```powershell
-.\mvnw.cmd -Pintegration-tests verify
-.\mvnw.cmd -f shop-app\pom.xml -Pintegration-tests verify
-```
-
-Odpowiedniki dla Linux/WSL:
+Testy podzielono konwencją Maven (`*Test.java` — szybkie testy jednostkowe bez Dockera; `*IT.java` — testy integracyjne z Testcontainers przez Failsafe):
 
 ```bash
+# Testy jednostkowe (bez Dockera)
 ./mvnw -Punit-tests test
 ./mvnw -f shop-app/pom.xml -Punit-tests test
+
+# Testy integracyjne (wymaga Docker Engine)
 ./mvnw -Pintegration-tests verify
 ./mvnw -f shop-app/pom.xml -Pintegration-tests verify
 ```
 
-Test HTTP E2E znajduje się w [scripts/e2e-smoke.sh](scripts/e2e-smoke.sh). Sprawdza między innymi rejestrację klienta sklepu, logowanie, koszyk, utworzenie zamówienia oraz przepływ płatności między sklepem a bankiem.
+Test HTTP E2E w [scripts/e2e-smoke.sh](scripts/e2e-smoke.sh) sprawdza healthchecki banku i sklepu, rejestrację, logowanie, odświeżenie tokenu CSRF, koszyk, utworzenie zamówienia oraz idempotentną autoryzację płatności między sklepem a bankiem.
 
-Pipeline GitHub Actions w [.github/workflows/ci.yml](.github/workflows/ci.yml) uruchamia testy jednostkowe, integracyjne, przepływ HTTP E2E oraz budowanie artefaktów JAR.
+Pipeline GitHub Actions w [.github/workflows/ci.yml](.github/workflows/ci.yml) uruchamia walidację Mermaid, skan sekretów Gitleaks, skan zależności OSV, testy Control Center (Python/JS), testy jednostkowe i integracyjne obu aplikacji oraz pełny przepływ HTTP E2E.
 
-## Konfiguracja sekretów
+---
 
-`.env.example` jest wyłącznie szablonem. Nie wpisuj do repozytorium:
+## Konfiguracja sekretów i monitoring
 
-- haseł baz danych;
-- `BANK_API_KEY`, `BANK_API_KEYS` ani kluczy Stripe;
-- `TOTP_ENCRYPTION_KEY`;
-- danych AppRole Vault;
-- haseł i plików keystore/truststore;
-- lokalnych backupów, certyfikatów i logów.
+- Nie dodawaj do repozytorium katalogu `.novabank/`, prawdziwych haseł baz danych, `BANK_API_KEY` / `BANK_API_KEYS`, kluczy Stripe, `TOTP_ENCRYPTION_KEY`, danych Vault AppRole, keystore'ów, kopii zapasowych ani logów.
+- Opcjonalny monitoring Prometheus + Grafana + Alertmanager:
+  ```bash
+  bash scripts/monitoring/monitoring.sh setup
+  bash scripts/monitoring/monitoring.sh start
+  bash scripts/monitoring/monitoring.sh status
+  ```
+  Wymaga pliku `.novabank/monitoring/.env.monitoring` na bazie [infra/monitoring/.env.monitoring.example](infra/monitoring/.env.monitoring.example).
 
-W profilu `dev` sekrety są przechowywane lokalnie w `.novabank`. W profilu `prod` powinny pochodzić z Vault, Kubernetes Secret albo innego menedżera sekretów.
-
-## Monitoring
-
-Projekt zawiera konfigurację Prometheus, Grafany i Alertmanagera. Monitoring developerski można przygotować skryptem:
-
-```bash
-bash scripts/monitoring/monitoring.sh setup
-bash scripts/monitoring/monitoring.sh start
-bash scripts/monitoring/monitoring.sh status
-```
-
-Konfiguracja monitoringu wymaga osobnego pliku `.novabank/monitoring/.env.monitoring`, tworzonego na podstawie [infra/monitoring/.env.monitoring.example](infra/monitoring/.env.monitoring.example). Endpointy Actuator nie powinny być publicznie wystawiane bez dodatkowego uwierzytelniania i ograniczenia dostępu.
+---
 
 ## Dokumentacja
 
@@ -234,13 +228,9 @@ Pełny podręcznik obsługi całej platformy — **NovaBank, NovaTech Shop i Con
 - [General_Instruction.pl.md — polska](docs/General_Instruction.pl.md);
 - [General_Instruction.md — angielska](docs/General_Instruction.md).
 
-Są to jedyne dokumenty w `docs`. Opisują pierwszy start, profile DEV/TEST/PROD, obsługę banku i sklepu, operacje Control Center i pola ich formularzy, płatności/Stripe TEST, Vault/TOTP/TLS, monitoring, kopie/odtwarzanie/DR, testowanie i rozwiązywanie problemów. Przed operacją administracyjną zacznij od instrukcji — wyjaśnia wymagania, słowa potwierdzenia i zależności między krokami.
+Są to jedyne dokumenty w `docs/`. Opisują pierwszy start, profile DEV/TEST/PROD, obsługę banku i sklepu, operacje Control Center, płatności/Stripe TEST, Vault/TOTP/TLS, monitoring, kopie/odtwarzanie/DR, testowanie i rozwiązywanie problemów. Opcjonalne wizualne wprowadzenie uruchomisz przez `bash scripts/control-center/interactive-guide.sh`.
 
-Opcjonalne wizualne wprowadzenie jest zasobem aplikacji w `scripts/control-center/guide`, uruchamianym przez `bash scripts/control-center/interactive-guide.sh`; uzupełnia podręcznik, a nie go zastępuje.
-
-## Bezpieczeństwo i zakres projektu
-
-Projekt służy do nauki i demonstracji. Nie używaj go do przechowywania prawdziwych środków, danych klientów, numerów kart, haseł produkcyjnych ani rzeczywistych danych osobowych. Przed użyciem publicznym lub produkcyjnym potrzebne byłyby dodatkowe audyty bezpieczeństwa, testy obciążeniowe, przegląd zgodności prawnej, hardening infrastruktury i niezależna weryfikacja procesu płatności.
+---
 
 ## Licencja
 

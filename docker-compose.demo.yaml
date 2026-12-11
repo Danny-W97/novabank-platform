@@ -1,0 +1,256 @@
+name: novabank-demo
+
+# Standalone local demonstration stack (1-command startup, no host JDK/Python required).
+# Uses synthetic local-only demo credentials and isolated volumes so it never touches DEV data.
+# Do NOT use these values or this file in production.
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: novabank-demo-postgres
+    environment:
+      POSTGRES_DB: bankdb
+      POSTGRES_USER: bankuser
+      POSTGRES_PASSWORD: "${DEMO_BANK_DB_PASSWORD:-demo-bank-pass}"
+    ports:
+      - "127.0.0.1:${DEMO_POSTGRES_PORT:-5300}:5432"
+    volumes:
+      - novabank_demo_bank_pgdata:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bankuser -d bankdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  shop-postgres:
+    image: postgres:18
+    container_name: novabank-demo-shop-postgres
+    environment:
+      POSTGRES_DB: shopdb
+      POSTGRES_USER: shopuser
+      POSTGRES_PASSWORD: "${DEMO_SHOP_DB_PASSWORD:-demo-shop-pass}"
+    ports:
+      - "127.0.0.1:${DEMO_SHOP_POSTGRES_PORT:-5400}:5432"
+    volumes:
+      - novabank_demo_shop_pgdata:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopuser -d shopdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: novabank-demo-redis
+    ports:
+      - "127.0.0.1:${DEMO_REDIS_PORT:-6379}:6379"
+    volumes:
+      - novabank_demo_redis_data:/data
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  mailpit:
+    image: axllent/mailpit:v1.22
+    container_name: novabank-demo-mailpit
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 5000
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      - "127.0.0.1:${DEMO_MAILPIT_SMTP_PORT:-11026}:1025"
+      - "127.0.0.1:${DEMO_MAILPIT_HTTP_PORT:-18026}:8025"
+    volumes:
+      - novabank_demo_mailpit_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  bank:
+    build:
+      context: .
+      dockerfile: infra/disaster-recovery/Dockerfile.bank
+    image: novabank-demo/bank:local
+    container_name: novabank-demo-bank
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    environment:
+      APP_ENVIRONMENT: demo
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: bankdb
+      POSTGRES_USER: bankuser
+      POSTGRES_PASSWORD: "${DEMO_BANK_DB_PASSWORD:-demo-bank-pass}"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      EMAIL_MODE: smtp
+      EMAIL_FROM: no-reply@novabank.local
+      APP_PUBLIC_BASE_URL: "http://localhost:${DEMO_BANK_PORT:-8080}"
+      MAILPIT_UI_URL: "http://localhost:${DEMO_MAILPIT_HTTP_PORT:-18026}"
+      BANK_API_URL: "http://localhost:${DEMO_BANK_PORT:-8080}"
+      SHOP_PAYMENT_CALLBACK_URL: "http://localhost:${DEMO_SHOP_PORT:-8081}/payment/callback"
+      BANK_API_KEY: "${DEMO_BANK_API_KEY:-demo-bank-key}"
+      BANK_API_KEY_MERCHANTS: legacy=novatech-shop-demo
+      BANK_PAYMENT_MERCHANTS: "novatech-shop-demo=10000000000000000000000001"
+      # Synthetic 32-byte test/demo key (same placeholder as application-test.yaml; local demo only).
+      TOTP_ENCRYPTION_KEY: "${DEMO_TOTP_ENCRYPTION_KEY:-MDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUY=}"
+      INITIAL_BALANCE: "10000.00"
+      ADMIN_EMAIL: "${DEMO_ADMIN_EMAIL:-}"
+      BANK_APP_PORT: "8080"
+      BANK_MANAGEMENT_PORT: "8082"
+      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SESSION_COOKIE_SECURE: "false"
+      TERMS_FILE: /app/regulamin/regulamin_novabank.pdf
+    volumes:
+      - ./regulamin:/app/regulamin:ro
+    ports:
+      - "127.0.0.1:${DEMO_BANK_PORT:-8080}:8080"
+      - "127.0.0.1:${DEMO_BANK_MGMT_PORT:-8082}:8082"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8082 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+
+  demo-seed:
+    image: postgres:18
+    container_name: novabank-demo-seed
+    depends_on:
+      bank:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: bankdb
+      PGUSER: bankuser
+      PGPASSWORD: "${DEMO_BANK_DB_PASSWORD:-demo-bank-pass}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        psql -v ON_ERROR_STOP=1 <<'SQL'
+        INSERT INTO users (
+          email, password_hash, first_name, last_name, role, status,
+          created_at, updated_at, password_changed_at, email_verified, email_verified_at, totp_enabled
+        )
+        VALUES (
+          'novatech-merchant@novabank.demo',
+          '!disabled-demo-merchant-account',
+          'NovaTech',
+          'Shop',
+          'USER',
+          'ACTIVE',
+          NOW(),
+          NOW(),
+          NOW(),
+          TRUE,
+          NOW(),
+          FALSE
+        )
+        ON CONFLICT (email) DO NOTHING;
+
+        INSERT INTO accounts (
+          account_number, owner_id, balance, currency, status, version, created_at, updated_at
+        )
+        SELECT
+          '10000000000000000000000001',
+          id,
+          0.00,
+          'PLN',
+          'ACTIVE',
+          0,
+          NOW(),
+          NOW()
+        FROM users
+        WHERE email = 'novatech-merchant@novabank.demo'
+        ON CONFLICT (account_number) DO NOTHING;
+        SQL
+    restart: "no"
+
+  shop:
+    build:
+      context: .
+      dockerfile: infra/disaster-recovery/Dockerfile.shop
+    image: novabank-demo/shop:local
+    container_name: novabank-demo-shop
+    depends_on:
+      shop-postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      bank:
+        condition: service_healthy
+      demo-seed:
+        condition: service_completed_successfully
+    environment:
+      APP_ENVIRONMENT: demo
+      SHOP_POSTGRES_HOST: shop-postgres
+      SHOP_POSTGRES_PORT: "5432"
+      SHOP_POSTGRES_DB: shopdb
+      SHOP_POSTGRES_USER: shopuser
+      SHOP_POSTGRES_PASSWORD: "${DEMO_SHOP_DB_PASSWORD:-demo-shop-pass}"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      # Server-to-server calls inside Docker network use the bank service hostname.
+      BANK_API_URL: http://bank:8080
+      BANK_API_KEY: "${DEMO_BANK_API_KEY:-demo-bank-key}"
+      BANK_API_KEY_ID: legacy
+      SHOP_MERCHANT_ID: novatech-shop-demo
+      SHOP_MERCHANT_ACCOUNT_NUMBER: "10000000000000000000000001"
+      SHOP_PAYMENT_PROVIDER: bank-demo
+      SHOP_APP_PORT: "8081"
+      SHOP_MANAGEMENT_PORT: "8083"
+      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+    ports:
+      - "127.0.0.1:${DEMO_SHOP_PORT:-8081}:8081"
+      - "127.0.0.1:${DEMO_SHOP_MGMT_PORT:-8083}:8083"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+
+volumes:
+  novabank_demo_bank_pgdata:
+  novabank_demo_shop_pgdata:
+  novabank_demo_redis_data:
+  novabank_demo_mailpit_data:
