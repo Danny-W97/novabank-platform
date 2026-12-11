@@ -9,7 +9,8 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 PREFIXES = ('src/', 'shop-app/src/', 'scripts/', 'infra/', '.github/', '.mvn/')
 NAMES = {'pom.xml', 'shop-app/pom.xml', 'mvnw', 'mvnw.cmd', 'Dockerfile', 'docker-compose.yaml',
-         '.dockerignore', '.gitignore', '.gitleaksignore', '.env.example', 'README.md', 'README.pl.md'}
+         'docker-compose.demo.yaml', '.dockerignore', '.gitignore', '.gitleaksignore', '.env.example',
+         'README.md', 'README.pl.md'}
 BLOCKED = {'.novabank', '.git', '.codex', '.agents', 'node_modules', '__pycache__', 'target', '.venv'}
 
 
