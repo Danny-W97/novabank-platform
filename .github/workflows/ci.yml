@@ -32,6 +32,20 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Cache Maven Wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Bootstrap Maven Wrapper
+        run: |
+          for attempt in 1 2 3; do
+            MVNW_VERBOSE=true ./mvnw --version && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
+
       - name: Run bank unit tests
         if: matrix.app == 'bank'
         run: ./mvnw -B -ntp -Punit-tests test
@@ -58,6 +72,20 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+
+      - name: Cache Maven Wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Bootstrap Maven Wrapper
+        run: |
+          for attempt in 1 2 3; do
+            MVNW_VERBOSE=true ./mvnw --version && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
 
       - name: Run bank integration tests
         if: matrix.app == 'bank'
@@ -117,6 +145,20 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+
+      - name: Cache Maven Wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Bootstrap Maven Wrapper
+        run: |
+          for attempt in 1 2 3; do
+            MVNW_VERBOSE=true ./mvnw --version && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
 
       - name: Build bank and shop JARs
         run: |
@@ -190,6 +232,20 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+
+      - name: Cache Maven Wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Bootstrap Maven Wrapper
+        run: |
+          for attempt in 1 2 3; do
+            MVNW_VERBOSE=true ./mvnw --version && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
 
       - name: Package bank and shop
         run: |
