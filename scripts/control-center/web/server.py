@@ -65,8 +65,6 @@ class Action:
 
 
 ACTIONS = (
-    Action("audit-release-check", "Gotowość wydania z Git", "Bezpieczeństwo", "Odczyt kompletności publicznych źródeł względem HEAD. Wskazuje brakujące migracje, nieśledzone i zmienione pliki. Bez git add, commitu, pusha i ujawniania sekretów. Wynik NOT_READY wymaga przeglądu operatora; nie zastępuje zielonego CI.", ("dev","test")),
-    Action("audit-payment-transport", "Awarie HTTP: rzeczywisty bank–sklep", "Testy", "Buduje izolowany eksport obu aplikacji i sprawdza utratę odpowiedzi po rzeczywistym obciążeniu banku. Nowy klucz jest blokowany; uzgodnienie odzyskuje wynik. Własne bazy i Redis, bez istniejącego DEV i Stripe.", ("dev","test"), True, 1800),
     Action("payment-cases", "Uzgadnianie płatności historycznych", "Bezpieczeństwo", "Lista spraw, dowody banku/Stripe, zwroty, konflikty i audytowane decyzje DEV. Zamknięcie sprawy nie oznacza odmowy płatności."),
     Action("payment-case-plan", "Sprawdź dowody sprawy płatności", "Bezpieczeństwo", "Odczyt dowodów bez nowego obciążenia. Zapisuje plan i zdarzenie audytowe; wymaga V15 i sprawdzonej pary kopii DEV.", ("dev",), True, 900),
     Action("payment-case-apply", "Zastosuj potwierdzony wynik sprawy", "Bezpieczeństwo", "Tylko dowód PAID, pełnego zgodnego zwrotu lub trwałej bankowej odmowy. RECONCILE, kopie i zatrzymane zapisy. Brak ręcznego wymuszania wyniku finansowego.", ("dev",), True, 900),
@@ -75,12 +73,6 @@ ACTIONS = (
     Action("purchase-refresh", "Sprawdź stan bieżącego zakupu DEV", "Bezpieczeństwo", "Odczyt operatora i uzgodnienie wyniku istniejącej próby, bez nowego obciążenia ani anulowania. Wymaga aktualnych aplikacji i V16 sklepu.", ("dev",), True, 180),
     Action("payment-history-migration-plan", "Migracja historycznych płatności — plan", "Bezpieczeństwo", "Lokalny DEV, aktualny JAR banku i schema sklepu V14. Sprawdza sumy najnowszej kompletnej pary kopii. Dopasowuje wyłącznie jednoznaczne sukcesy banku/kart lub opłacone sesje Stripe TEST w PLN. Brak dowodów, odmowy i konflikty pozostają zablokowane. Bez zapisu historii.", ("dev",), False, 900),
     Action("payment-history-migration-apply", "Migracja historycznych płatności — wykonaj", "Bezpieczeństwo", "Wyłącznie z przejrzanym planDigest, odtworzonymi kopiami i zatrzymanymi zapisami banku/sklepu oraz listenerem. MIGRATE. Zachowuje zamówienia, zwroty, salda i koszyki. Utrwala tylko potwierdzone sukcesy; journal umożliwia wznowienie po przerwaniu. Nie jest globalną transakcją obu baz ani automatem rozstrzygania FAILED.", ("dev",), True, 900),
-    Action("audit-load-transfers", "Obciążenie: równoległe przelewy HTTP", "Testy", "Izolowany DEV/TEST: 16 klientów przez 120 s, p95 ≤ 2 s, p99 ≤ 5 s, zero błędów i naruszeń księgowania. Replay i scheduler, własne PostgreSQL/Redis. Raport: czasy, JVM, host widoczny dla WSL/CI, docker stats obu kontenerów, pula i blokady DB. Nie jest certyfikacją produkcji.", ("dev", "test"), True, 1800),
-    Action("audit-security-http", "Bezpieczeństwo: sesje, 2FA i dostęp HTTP", "Testy", "Dwie izolowane JVM ze wspólnym testowym Redis/PostgreSQL. Rzeczywiste cookie, CSRF, role, równoległe wyzwania 2FA i drafty. Nie testuje docelowego firewalla; K5/K6 pozostają TODO.", ("dev", "test"), True, 1800),
-    Action("audit-security-k4", "K4 — kontrola uprawnień i CSRF", "Bezpieczeństwo", "Sprawdza rejestr operacji banku i sklepu, role, właścicieli danych, CSRF, klucze API, callbacki i podpisy Stripe. Izolowane bazy i sesje; raport z liczbą sprawdzonych operacji i brakujących dowodów. K5/K6 poza zakresem.", ("dev", "test"), True, 3600),
-    Action("audit-totp-restore-login", "2FA: kopia, rotacja i logowanie HTTP", "Testy", "Syntetyczna kopia PostgreSQL, odtworzenie do osobnego kontenera, rotacja zachowująca sekret i logowanie do nowej JVM z keyringiem. Bez kopii i kluczy operatora. Wymaga budowy JAR w fazie verify.", ("dev", "test"), True, 1800),
-    Action("audit-payment-bank", "Awarie płatności: bank", "Testy", "Izolowane testy transakcji, utraty potwierdzenia, współbieżności i replay. Nie stanowi pełnego pokrycia wszystkich wariantów P01–P16 ani testu rzeczywistych środków.", ("dev", "test"), True, 1800),
-    Action("audit-payment-shop", "Awarie płatności: sklep", "Testy", "Izolowane testy trwałych prób, podpisanych webhooków, błędnych danych i równoległych operatorów. Bez połączeń do konta Stripe TEST i bez zmiany historii DEV.", ("dev", "test"), True, 1800),
     Action("backup-totp-inspect", "Test odzyskania 2FA — 1/2: wykrycie kluczy", "Backup DEV", "Dwa etapy: odtworzenie najnowszej kompletnej kopii banku i wykrycie kluczy, potem formularz kluczy i weryfikacja wszystkich szyfrogramów. Wymaga lokalnego obrazu postgres:18, JDK 25 i aktualnego JAR. Tylko zaufana kopia DEV do 512 MiB; bez portów, rotacji, logowania HTTP i zmian env. Każdy etap usuwa swój kontener.", ("dev",), True, 900),
     Action("backup-totp-verify", "Test odzyskania 2FA — 2/2: odszyfrowanie", "Backup DEV", "Wyłącznie z aktualnego planu testu odzyskania 2FA. Klucze tylko w pamięci i stdin weryfikatora; bez zapisu w historii, env i logach. Nie jest testem logowania.", ("dev",), True, 900),
     Action("payment-history-review", "Przegląd historycznych płatności", "Bezpieczeństwo", "Odczyt liczników nieprzypisanych i sprzecznych płatności banku. Wymaga schematu po migracjach i aktualnego JAR. Wynik STOP wymaga mapy i uzgodnienia ze sklepem/operatorem; narzędzie niczego nie przypisuje i nie wykonuje Flyway.", ("dev", "test")),
@@ -412,12 +404,6 @@ class Panel:
         action = ACTION_MAP.get(action_id)
         if not action or profile not in action.profiles or (profile == "prod" and action_id not in MAVEN_ARGS and action_id != "install-vault"):
             raise ValueError("Polecenie nie jest dozwolone dla tego profilu.")
-        if action_id == 'audit-release-check':
-            return [sys.executable,str(self.root/'scripts/ci/release_check.py')]
-        audit_checks={'audit-load-transfers':'load','audit-payment-transport':'transport','audit-security-http':'security','audit-security-k4':'k4',
-                      'audit-payment-bank':'payment-bank','audit-payment-shop':'payment-shop','audit-totp-restore-login':'totp'}
-        if action_id in audit_checks:
-            return [sys.executable,str(self.root/'scripts/ci/audit_extended_verify.py'),audit_checks[action_id]]
         if os.name == "nt" and action_id in MAVEN_ARGS:
             return [str(self.root / "mvnw.cmd"), *MAVEN_ARGS[action_id]]
         relative = "scripts/control-center/web-prod-operations.sh" if action_id == "install-vault" else "scripts/control-center/control-center.sh"

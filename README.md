@@ -13,7 +13,7 @@ An educational demonstration platform consisting of two integrated Spring Boot 4
 
 - **NovaBank** (`:8080`) — online banking application with accounts, transfers, scheduled payments, demo cards, multi-currency exchange, transaction history, 2FA/TOTP, PDF confirmations and an admin audit panel;
 - **NovaTech Shop** (`:8081`) — e-commerce store with a product catalog, independent customer accounts, shopping cart, orders, idempotent payment authorization through NovaBank (or Stripe Sandbox) and refunds;
-- **NovaBank Control Center** (`:18110`, optional host UI) — local operator console for DEV/TEST/PROD-like workflows (secret management, Vault AppRole/Secret ID rotation, backups/DR, TOTP recovery verification, load/security audits and payment reconciliation).
+- **NovaBank Control Center** (`:18110`, optional host UI) — local operator console for DEV/TEST/PROD-like workflows (secret management, Vault AppRole/Secret ID rotation, backups/DR, TOTP recovery verification and payment reconciliation).
 
 > **Scope note:** This project demonstrates multi-service payment integration, idempotency, distributed sessions, database migrations, automated testing and observability. It is not a real bank, payment operator or production system.
 
@@ -56,7 +56,7 @@ docker compose -f docker-compose.demo.yaml down -v
 
 ### Option 2 (Optional — Full DevOps / Operator Mode): Local Control Center
 
-To explore the operator console (DEV secret generation, HashiCorp Vault integration, backups/DR, TOTP key rotation, payment reconciliation and automated security/load suites), launch Control Center on the host (requires WSL 2/Linux/macOS, Python 3.10+, JDK 25 and Docker):
+To explore the operator console (DEV secret generation, HashiCorp Vault integration, backups/DR, TOTP key rotation and payment reconciliation), launch Control Center on the host (requires WSL 2/Linux/macOS, Python 3.10+, JDK 25 and Docker):
 
 ```bash
 bash ./scripts/start.sh
@@ -144,7 +144,7 @@ NovaBank uses PostgreSQL, JPA, Flyway, Spring Security and indexed Spring Sessio
 - **Backend:** Java 25, Spring Boot 4.1.0, Spring Security, Spring Data JPA / JDBC, Spring Session, Thymeleaf, Maven Wrapper;
 - **Data & Messaging:** PostgreSQL 18 (database-per-service), Flyway (31 bank + 17 shop migrations), Redis 7.4, Mailpit;
 - **Observability & Docs:** Spring Boot Actuator, Micrometer, Prometheus, Grafana, Alertmanager, Springdoc OpenAPI;
-- **Security & Testing:** JUnit 5, Testcontainers, HTTP E2E smoke suite, Gitleaks & OSV dependency scans in GitHub Actions, HashiCorp Vault (`prod` profile), non-root multi-stage Docker images (`USER 10001`).
+- **Security & Testing:** JUnit 5, Testcontainers, HTTP E2E smoke suite, HashiCorp Vault (`prod` profile), non-root multi-stage Docker images (`USER 10001`).
 
 ---
 
@@ -204,7 +204,7 @@ Tests follow Maven naming conventions (`*Test.java` for fast unit/MVC tests with
 
 The HTTP E2E smoke test in [scripts/e2e-smoke.sh](scripts/e2e-smoke.sh) verifies bank/shop health, customer registration, login, CSRF rotation, cart operations, order creation and idempotent shop-to-bank payment authorization.
 
-The GitHub Actions pipeline in [.github/workflows/ci.yml](.github/workflows/ci.yml) runs Mermaid validation, Gitleaks secret scans, OSV dependency scans, Control Center Python/JS tests, bank & shop unit and Testcontainers integration tests, and the full HTTP E2E flow.
+The GitHub Actions pipeline in [.github/workflows/ci.yml](.github/workflows/ci.yml) runs bank & shop unit tests, Testcontainers integration tests, the HTTP E2E flow (`scripts/e2e-smoke.sh`) and JAR packaging.
 
 ---
 

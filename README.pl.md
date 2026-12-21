@@ -13,7 +13,7 @@ Edukacyjny projekt demonstracyjny składający się z dwóch zintegrowanych apli
 
 - **NovaBank** (`:8080`) — aplikacja bankowa z kontami, przelewami zwykłymi i zaplanowanymi, kartami demo, kantorem wielowalutowym, historią operacji, 2FA/TOTP, eksportem PDF oraz panelem audytowym administratora;
 - **NovaTech Shop** (`:8081`) — sklep internetowy z katalogiem produktów, niezależnym kontem klienta, koszykiem, zamówieniami, idempotentną autoryzacją płatności przez NovaBank (lub Stripe Sandbox) oraz refundacjami;
-- **NovaBank Control Center** (`:18110`, opcjonalny panel lokalny) — konsola operatorska do pracy DEV/TEST/PROD-like (zarządzanie sekretami, Vault AppRole/rotacja Secret ID, backupy/DR, weryfikacja odtwarzania TOTP, audyty bezpieczeństwa/obciążenia i uzgadnianie płatności).
+- **NovaBank Control Center** (`:18110`, opcjonalny panel lokalny) — konsola operatorska do pracy DEV/TEST/PROD-like (zarządzanie sekretami, Vault AppRole/rotacja Secret ID, backupy/DR, weryfikacja odtwarzania TOTP i uzgadnianie płatności).
 
 > **Zakres projektu:** Projekt demonstruje integrację usług, idempotentność płatności, sesje rozproszone, migracje baz danych, testy automatyczne i monitoring. Nie jest prawdziwym bankiem, operatorem płatności ani gotowym systemem produkcyjnym.
 
@@ -56,7 +56,7 @@ docker compose -f docker-compose.demo.yaml down -v
 
 ### Opcja 2 (opcjonalna — pełny tryb DEV / operatorski): Lokalne Control Center
 
-Aby przetestować pełny panel operatorski (konfigurację sekretów DEV, integrację z HashiCorp Vault, backupy/DR, rotację kluczy TOTP, uzgadnianie płatności oraz testy obciążeniowe i bezpieczeństwa), uruchom Control Center lokalnie na hoście (wymaga WSL 2/Linux/macOS, Python 3.10+, JDK 25 i Dockera):
+Aby przetestować pełny panel operatorski (konfigurację sekretów DEV, integrację z HashiCorp Vault, backupy/DR, rotację kluczy TOTP i uzgadnianie płatności), uruchom Control Center lokalnie na hoście (wymaga WSL 2/Linux/macOS, Python 3.10+, JDK 25 i Dockera):
 
 ```bash
 bash ./scripts/start.sh
@@ -144,7 +144,7 @@ Bank korzysta z PostgreSQL, JPA, Flyway, Spring Security i sesji przechowywanych
 - **Backend:** Java 25, Spring Boot 4.1.0, Spring Security, Spring Data JPA / JDBC, Spring Session, Thymeleaf, Maven Wrapper;
 - **Dane i komunikacja:** PostgreSQL 18 (osobna baza na usługę), Flyway (31 migracji banku + 17 sklepu), Redis 7.4, Mailpit;
 - **Monitoring i dokumentacja API:** Spring Boot Actuator, Micrometer, Prometheus, Grafana, Alertmanager, Springdoc OpenAPI;
-- **Bezpieczeństwo i testy:** JUnit 5, Testcontainers, testy HTTP E2E, skany Gitleaks i OSV w GitHub Actions, HashiCorp Vault (`prod`), wieloetapowe obrazy Docker uruchamiane jako non-root (`USER 10001`).
+- **Bezpieczeństwo i testy:** JUnit 5, Testcontainers, testy HTTP E2E, HashiCorp Vault (`prod`), wieloetapowe obrazy Docker uruchamiane jako non-root (`USER 10001`).
 
 ---
 
@@ -204,7 +204,7 @@ Testy podzielono konwencją Maven (`*Test.java` — szybkie testy jednostkowe be
 
 Test HTTP E2E w [scripts/e2e-smoke.sh](scripts/e2e-smoke.sh) sprawdza healthchecki banku i sklepu, rejestrację, logowanie, odświeżenie tokenu CSRF, koszyk, utworzenie zamówienia oraz idempotentną autoryzację płatności między sklepem a bankiem.
 
-Pipeline GitHub Actions w [.github/workflows/ci.yml](.github/workflows/ci.yml) uruchamia walidację Mermaid, skan sekretów Gitleaks, skan zależności OSV, testy Control Center (Python/JS), testy jednostkowe i integracyjne obu aplikacji oraz pełny przepływ HTTP E2E.
+Pipeline GitHub Actions w [.github/workflows/ci.yml](.github/workflows/ci.yml) uruchamia testy jednostkowe i integracyjne (Testcontainers) obu aplikacji, przepływ HTTP E2E (`scripts/e2e-smoke.sh`) oraz pakowanie artefaktów JAR.
 
 ---
 
