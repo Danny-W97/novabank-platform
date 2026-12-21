@@ -2,6 +2,9 @@
 *.sh text eol=lf
 *.cmd text eol=crlf
 
-# Keep Windows helper scripts available while excluding them from GitHub's
-# language statistics.
+# Keep helper, operational, and Control Center scripts available while
+# excluding them from GitHub's language statistics.
 *.ps1 linguist-detectable=false
+*.cmd linguist-detectable=false
+mvnw linguist-detectable=false
+scripts/** linguist-detectable=false
